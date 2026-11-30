@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Aura · Video Call AI Companion</title>
+  <style>
+    :root {
+      --bg-b: #02040a;
+      --accent: #818cf8;
+      --accent-2: #38bdf8;
+      --glow: rgba(129, 140, 248, 0.45);
+      --glass: rgba(10, 16, 30, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", "Noto Sans Devanagari", sans-serif;
+      background: var(--bg-b);
+      color: var(--text);
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+      transition: background 0.6s ease;
+    }
+
+    #universeCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+    .ambient-glow {
+      position: fixed; inset: 0; z-index: 1;
+      background: radial-gradient(circle at 50% 42%, var(--glow) 0%, transparent 60%);
+      opacity: 0.6; pointer-events: none; transition: background 0.8s ease;
+    }
+
+    .screen {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; opacity: 0; pointer-events: none; transform: scale(0.98);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .screen.active { opacity: 1; pointer-events: auto; transform: scale(1); }
+
+    .step-kicker { font-size: 0.72rem; letter-spacing: 2.2px; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; font-weight: 600; }
+    .hero-title { font-size: clamp(1.5rem, 4vw, 2.3rem); font-weight: 600; text-align: center; margin-bottom: 8px; }
+    .hero-sub { color: var(--muted); font-size: 0.9rem; text-align: center; margin-bottom: 26px; max-width: 420px; }
+
+    /* STEP 1: Character */
+    .char-grid { display: grid; grid-template-columns: repeat(2, minmax(145px, 240px)); gap: 16px; width: 100%; max-width: 520px; justify-content: center; }
+    .char-card {
+      background: var(--glass); backdrop-filter: blur(22px); border: 1px solid var(--glass-border);
+      border-radius: 26px; padding: 18px 12px; display: flex; flex-direction: column;
+      align-items: center; gap: 10px; cursor: pointer; transition: transform 0.25s ease, border-color 0.25s ease;
+    }
+    .char-card:hover { transform: translateY(-6px); border-color: var(--accent); }
+    .char-card:active { transform: scale(0.97); }
+    .char-card img { height: 220px; width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 12px 24px rgba(0,0,0,0.6)); }
+    .char-name { font-size: 1.08rem; font-weight: 600; }
+    .char-desc { font-size: 0.75rem; color: var(--muted); text-align: center; }
+
+    /* STEP 2: Mood */
+    .mood-grid { display: grid; grid-template-columns: repeat(3, minmax(130px, 1fr)); gap: 12px; width: 100%; max-width: 540px; }
+    .mood-card {
+      background: var(--glass); backdrop-filter: blur(22px); border: 1px solid var(--glass-border);
+      border-radius: 20px; padding: 16px 12px; cursor: pointer; text-align: center; transition: transform 0.22s ease, border-color 0.22s ease;
+    }
+    .mood-card:hover { transform: translateY(-4px); border-color: var(--accent); }
+    .mood-dot { width: 12px; height: 12px; border-radius: 50%; margin: 0 auto 8px; box-shadow: 0 0 14px currentColor; }
+    .mood-title { font-size: 0.94rem; font-weight: 600; }
+    .mood-hint { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
+    .back-link { margin-top: 22px; background: transparent; border: none; color: var(--muted); font-size: 0.85rem; cursor: pointer; }
+
+    /* STEP 3: WHATSAPP VIDEO-CALL FULL-SCREEN STAGE */
+    .call-screen { padding: 0; justify-content: space-between; }
+
+    /* Full-Screen Character Backdrop */
+    .full-character-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: max(76px, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+
+    .holo-ring {
+      position: absolute; bottom: max(74px, env(safe-area-inset-bottom));
+      width: min(320px, 76vw); height: 68px; border-radius: 50%;
+      border: 1.5px solid var(--accent); box-shadow: 0 0 36px var(--glow), inset 0 0 20px var(--glow);
+      transform: rotateX(75deg); opacity: 0.62;
+    }
+
+    .human-wrap {
+      height: 82dvh;
+      max-height: 720px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transition: transform 0.35s ease;
+    }
+    .human-wrap img {
+      height: 100%; width: auto; max-width: 96vw; object-fit: contain;
+      transform-origin: bottom center;
+      animation: breathe 4.4s ease-in-out infinite;
+      filter: drop-shadow(0 0 30px var(--glow));
+    }
+    @keyframes breathe { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-6px) scaleY(1.016); } }
+    .human-wrap.speaking img { animation: speakMotion 0.7s ease-in-out infinite alternate; }
+    @keyframes speakMotion { 0% { transform: translateY(-2px) scale(1.01) rotate(-0.8deg); } 100% { transform: translateY(-9px) scale(1.026) rotate(0.8deg); } }
+
+    .wave-bar {
+      position: absolute; bottom: max(92px, env(safe-area-inset-bottom));
+      display: flex; gap: 5px; align-items: center; height: 24px; opacity: 0; transition: opacity 0.25s ease;
+    }
+    .wave-bar.active { opacity: 1; }
+    .wave-bar span { width: 4px; height: 8px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 12px var(--accent); animation: eq 0.45s ease-in-out infinite alternate; }
+    .wave-bar span:nth-child(2) { animation-delay: 0.1s; }
+    .wave-bar span:nth-child(3) { animation-delay: 0.2s; }
+    .wave-bar span:nth-child(4) { animation-delay: 0.3s; }
+    @keyframes eq { from { height: 6px; } to { height: 24px; } }
+
+    /* Top Call Header Overlay */
+    .call-top {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 16px; right: 16px;
+      z-index: 25;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .presence-pill {
+      display: inline-flex; align-items: center; gap: 9px; padding: 8px 15px; border-radius: 999px;
+      background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--glass-border);
+      font-size: 0.84rem; font-weight: 600;
+    }
+    .presence-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+
+    .pill-btn {
+      background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--glass-border);
+      color: var(--text); padding: 8px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+      cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .pill-btn.on { border-color: var(--accent); background: rgba(255,255,255,0.18); }
+
+    /* Draggable User Video-Call PiP (Move anywhere on screen!) */
+    .pip-cam {
+      position: fixed;
+      top: 72px;
+      right: 16px;
+      width: 112px;
+      height: 150px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: #060914;
+      z-index: 35;
+      display: none;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .pip-cam:active { cursor: grabbing; border-color: var(--accent); }
+    .pip-cam.visible { display: block; }
+    .pip-cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }
+    .pip-drag-tag {
+      position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
+      font-size: 0.62rem; background: rgba(0,0,0,0.58); padding: 2px 7px; border-radius: 99px;
+      color: #e2e8f0; pointer-events: none;
+    }
+
+    /* Live Subtitle Caption (Shown when Chat is Hidden) */
+    .live-caption {
+      position: fixed;
+      bottom: calc(92px + env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      width: min(92vw, 560px);
+      z-index: 20;
+      background: rgba(6, 10, 22, 0.72);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+      padding: 11px 16px;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      text-align: center;
+      transition: opacity 0.25s ease;
+    }
+    .live-caption.hidden { opacity: 0; pointer-events: none; }
+
+    /* Toggleable Floating Chat Overlay (Hide / Show anytime) */
+    .chat-overlay {
+      position: fixed;
+      bottom: calc(82px + env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      width: min(94vw, 620px);
+      max-height: 46dvh;
+      z-index: 28;
+      display: flex; flex-direction: column; gap: 8px;
+      background: rgba(8, 13, 26, 0.76);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 12px;
+      box-shadow: 0 20px 55px rgba(0,0,0,0.6);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    .chat-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 18px);
+    }
+
+    .messages {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 9px;
+      max-height: 26dvh; padding: 4px; scrollbar-width: none;
+    }
+    .messages::-webkit-scrollbar { display: none; }
+    .bubble { max-width: 85%; padding: 10px 14px; border-radius: 18px; font-size: 0.91rem; line-height: 1.48; }
+    .bubble.ai { align-self: flex-start; background: rgba(255,255,255,0.09); border: 1px solid var(--glass-border); border-bottom-left-radius: 5px; }
+    .bubble.user { align-self: flex-end; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-bottom-right-radius: 5px; }
+
+    .quick-pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+    .quick-pills::-webkit-scrollbar { display: none; }
+    .quick-pill {
+      background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border);
+      color: #e2e8f0; padding: 6px 12px; border-radius: 999px; font-size: 0.76rem;
+      white-space: nowrap; cursor: pointer; flex-shrink: 0;
+    }
+
+    .chat-input-row { display: flex; gap: 6px; align-items: center; }
+    .chat-input-row input {
+      flex: 1; min-width: 0; background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border);
+      border-radius: 999px; padding: 10px 14px; color: var(--text); font-size: 15px; outline: none;
+    }
+    .chat-input-row button {
+      border: none; border-radius: 999px; padding: 10px 16px; font-size: 0.82rem; font-weight: 600;
+      color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); cursor: pointer;
+    }
+
+    /* WhatsApp-Style Bottom Call Control Bar */
+    .call-bar {
+      position: fixed;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      z-index: 30;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(10, 15, 28, 0.84);
+      backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 999px;
+      padding: 8px 12px;
+      box-shadow: 0 14px 40px rgba(0,0,0,0.6);
+    }
+
+    .call-btn {
+      border: none; border-radius: 999px; height: 46px; padding: 0 16px;
+      background: rgba(255,255,255,0.11); color: #fff; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; transition: background 0.2s ease, transform 0.12s ease;
+    }
+    .call-btn:active { transform: scale(0.95); }
+    .call-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 18px var(--glow); }
+    .call-btn.mic-live { background: #ef4444; box-shadow: 0 0 18px rgba(239, 68, 68, 0.6); }
+
+    /* Menu & Theme Bottom Sheet */
+    .sheet-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0,0,0,0.52); backdrop-filter: blur(6px); display: none; }
+    .sheet-backdrop.open { display: block; }
+    .theme-popover {
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: min(100vw, 420px); z-index: 60;
+      background: rgba(11, 16, 30, 0.96); backdrop-filter: blur(28px);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 26px 26px 0 0;
+      padding: 16px 20px max(22px, env(safe-area-inset-bottom));
+      display: none; flex-direction: column; gap: 14px; max-height: 82dvh; overflow-y: auto;
+    }
+    .theme-popover.open { display: flex; }
+    .tp-head { display: flex; justify-content: space-between; align-items: center; }
+    .tp-close { background: transparent; border: none; color: var(--muted); font-size: 1.15rem; cursor: pointer; }
+    .tp-label { font-size: 0.69rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+    .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .preset-btn {
+      display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 12px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text); font-size: 0.8rem; cursor: pointer;
+    }
+    .preset-btn.selected { border-color: var(--accent); background: rgba(255,255,255,0.15); }
+    .p-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .color-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.83rem; }
+    .color-row input[type="color"] { width: 40px; height: 28px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: transparent; }
+    .lang-select { width: 100%; background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border); color: var(--text); padding: 10px; border-radius: 12px; font-size: 0.85rem; }
+    .lang-select option { background: #0b1020; }
+
+    @media (max-width: 768px) {
+      .char-card img { height: 175px; }
+      .mood-grid { grid-template-columns: 1fr 1fr; }
+      .mood-card:last-child { grid-column: span 2; }
+      .call-btn { padding: 0 13px; font-size: 0.78rem; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="universeCanvas"></canvas>
+  <div class="ambient-glow"></div>
+
+  <!-- Settings & Theme Bottom Sheet -->
+  <div class="sheet-backdrop" id="sheetBackdrop"></div>
+  <div class="theme-popover" id="themePopover">
+    <div class="tp-head">
+      <h3>Call Settings &amp; Theme</h3>
+      <button class="tp-close" id="closeThemeBtn">✕</button>
+    </div>
+
+    <div>
+      <div class="tp-label">Language</div>
+      <select id="langSelect" class="lang-select">
+        <option value="en" selected>English (J.A.R.V.I.S. British)</option>
+        <option value="hinglish">Hinglish</option>
+        <option value="hi">हिंदी (Hindi)</option>
+      </select>
+    </div>
+
+    <div class="preset-grid">
+      <button class="preset-btn" id="switchMoodBtn">Change Mood</button>
+      <button class="preset-btn" id="switchCharBtn">Change Character</button>
+    </div>
+
+    <div>
+      <div class="tp-label">Theme Presets</div>
+      <div class="preset-grid">
+        <button class="preset-btn selected" data-preset="auto"><span class="p-dot" style="background:linear-gradient(135deg,#818cf8,#fbbf24);"></span>Mood Auto</button>
+        <button class="preset-btn" data-preset="galaxy"><span class="p-dot" style="background:#6366f1;"></span>Galaxy</button>
+        <button class="preset-btn" data-preset="gold"><span class="p-dot" style="background:#f59e0b;"></span>Royal Gold</button>
+        <button class="preset-btn" data-preset="rose"><span class="p-dot" style="background:#f43f5e;"></span>Rose Velvet</button>
+        <button class="preset-btn" data-preset="emerald"><span class="p-dot" style="background:#10b981;"></span>Emerald</button>
+        <button class="preset-btn" data-preset="sunset"><span class="p-dot" style="background:#fb923c;"></span>Sunset</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="tp-label">Custom Colors</div>
+      <div class="color-row"><span>Accent Glow</span><input type="color" id="accentPicker" value="#818cf8" /></div>
+      <div class="color-row" style="margin-top:8px;"><span>Space Base</span><input type="color" id="bgPicker" value="#02040a" /></div>
+    </div>
+  </div>
+
+  <!-- STEP 1: Choose Character -->
+  <section class="screen active" id="step1">
+    <div class="step-kicker">Step 1 of 2</div>
+    <h1 class="hero-title">Who would you like to call?</h1>
+    <p class="hero-sub">Select your companion to start a private full-screen AI video call.</p>
+    <div class="char-grid">
+      <div class="char-card" id="pickFemale">
+        <img src="/static/female_companion.png" alt="Aura" />
+        <div class="char-name">Aura</div>
+        <div class="char-desc">F.R.I.D.A.Y. Style Voice</div>
+      </div>
+      <div class="char-card" id="pickMale">
+        <img src="/static/male_companion.png" alt="Aarav" />
+        <div class="char-name">Aarav</div>
+        <div class="char-desc">J.A.R.V.I.S. Style Voice</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2: Choose Mood -->
+  <section class="screen" id="step2">
+    <div class="step-kicker">Step 2 of 2</div>
+    <h1 class="hero-title" id="moodQuestion">How are you feeling right now?</h1>
+    <p class="hero-sub">Your companion's voice, composure, and universe will match your mood.</p>
+    <div class="mood-grid">
+      <div class="mood-card" data-pick-mood="happy"><div class="mood-dot" style="background:#fbbf24;color:#fbbf24;"></div><div class="mood-title">Happy</div><div class="mood-hint">Sharp &amp; witty</div></div>
+      <div class="mood-card" data-pick-mood="sad"><div class="mood-dot" style="background:#60a5fa;color:#60a5fa;"></div><div class="mood-title">Sad</div><div class="mood-hint">Quietly supportive</div></div>
+      <div class="mood-card" data-pick-mood="angry"><div class="mood-dot" style="background:#2dd4bf;color:#2dd4bf;"></div><div class="mood-title">Stressed</div><div class="mood-hint">Calm &amp; tactical</div></div>
+      <div class="mood-card" data-pick-mood="fear"><div class="mood-dot" style="background:#a78bfa;color:#a78bfa;"></div><div class="mood-title">Anxious</div><div class="mood-hint">Steady &amp; reassuring</div></div>
+      <div class="mood-card" data-pick-mood="neutral"><div class="mood-dot" style="background:#818cf8;color:#818cf8;"></div><div class="mood-title">Just Chill</div><div class="mood-hint">Workshop mode</div></div>
+    </div>
+    <button class="back-link" id="backToStep1">← Change companion</button>
+  </section>
+
+  <!-- STEP 3: WHATSAPP VIDEO-CALL EXPERIENCE -->
+  <section class="screen call-screen" id="step3">
+    <!-- Full-Screen Character -->
+    <div class="full-character-layer">
+      <div class="holo-ring"></div>
+      <div class="human-wrap" id="humanWrap">
+        <img id="liveCharImg" src="/static/male_companion.png" alt="Companion" />
+      </div>
+      <div class="wave-bar" id="waveBar"><span></span><span></span><span></span><span></span></div>
+    </div>
+
+    <!-- Minimal Top Call Pill -->
+    <div class="call-top">
+      <div class="presence-pill">
+        <span class="presence-dot"></span>
+        <span id="presenceLabel">Aarav · Live</span>
+      </div>
+      <button class="pill-btn" id="openMenuBtn">☰ Menu</button>
+    </div>
+
+    <!-- Draggable User Camera PiP (Move anywhere on screen!) -->
+    <div class="pip-cam" id="pipCam">
+      <video id="webcam" autoplay playsinline muted></video>
+      <div class="pip-drag-tag">Drag me</div>
+    </div>
+
+    <!-- Live Subtitle (Visible when Chat is Hidden) -->
+    <div class="live-caption" id="liveCaption">At your service, Sir.</div>
+
+    <!-- Hide / Show Chat Overlay -->
+    <div class="chat-overlay hidden" id="chatOverlay">
+      <div class="messages" id="messages"></div>
+      <div class="quick-pills" id="quickPills"></div>
+      <div class="chat-input-row">
+        <input id="chatInput" type="text" placeholder="Type a message..." autocomplete="off" />
+        <button id="sendBtn">Send</button>
+      </div>
+    </div>
+
+    <!-- Bottom WhatsApp-Style Call Control Bar -->
+    <div class="call-bar">
+      <button class="call-btn" id="micBtn">Mic</button>
+      <button class="call-btn" id="chatToggleBtn">Chat</button>
+      <button class="call-btn" id="cameraBtn">Camera</button>
+      <button class="call-btn active" id="voiceBtn">Sound</button>
+    </div>
+  </section>
+
+  <canvas id="captureCanvas" width="320" height="240" style="display:none;"></canvas>
+
+  <script>
+    const PRESETS = {
+      galaxy: { bg: "#02040a", a1: "#6366f1", a2: "#38bdf8", speed: 1.3 },
+      gold: { bg: "#090703", a1: "#f59e0b", a2: "#fbbf24", speed: 0.9 },
+      rose: { bg: "#0e040a", a1: "#f43f5e", a2: "#ec4899", speed: 1.0 },
+      emerald: { bg: "#020b09", a1: "#10b981", a2: "#2dd4bf", speed: 1.1 },
+      sunset: { bg: "#110604", a1: "#fb923c", a2: "#f43f5e", speed: 1.5 }
+    };
+
+    const MOODS = {
+      happy: { label: "Happy", bg: "#080602", a1: "#fbbf24", a2: "#f472b6", speed: 1.9, open: { en: "Good to see you in remarkable spirits, Sir. What are we celebrating today?", hinglish: "You're in remarkable spirits today, Sir. Bataiye, aaj kya celebrate kar rahe hain?", hi: "आज आपको इतने अच्छे मूड में देखकर खुशी हुई। बताइए, आज क्या खास है?" } },
+      sad: { label: "Sad", bg: "#020612", a1: "#60a5fa", a2: "#818cf8", speed: 0.55, open: { en: "Take your time, Sir. You needn't carry the weight of the day alone—I'm right here.", hinglish: "Take your time, Sir. Aaj ka bojh akele uthane ki zaroorat nahi hai—main yahin hoon.", hi: "आराम से समय लीजिए। आज सब कुछ अकेले संभालने की ज़रूरत नहीं—मैं यहीं आपके साथ हूँ।" } },
+      angry: { label: "Stressed", bg: "#020a0b", a1: "#2dd4bf", a2: "#38bdf8", speed: 0.75, open: { en: "All systems steady, Sir. Take a breath and tell me what's gone sideways so we can dismantle it.", hinglish: "Deep breath, Sir. Bataiye kya gadbad hui hai—milkar shanti se sort karte hain.", hi: "गहरी साँस लीजिए। बताइए किस बात ने परेशान किया है—हम शांति से उसका हल निकालेंगे।" } },
+      fear: { label: "Anxious", bg: "#060411", a1: "#a78bfa", a2: "#c084fc", speed: 0.65, open: { en: "Everything is under control, Sir. Let's break down what's concerning you, one variable at a time.", hinglish: "Fikar mat kijiye, Sir. Jo bhi concern hai, ek-ek step mein logically solve karenge.", hi: "चिंता मत कीजिए, सब नियंत्रण में है। एक-एक कदम आगे बढ़ते हैं—बताइए क्या बात है?" } },
+      neutral: { label: "Online", bg: "#02040a", a1: "#818cf8", a2: "#38bdf8", speed: 1.15, open: { en: "At your service, Sir. All systems online—what are we working on today?", hinglish: "At your service, Sir. All systems online—bataiye aaj kis par kaam karein?", hi: "आपकी सेवा में हाज़िर हूँ। बताइए, आज हम किस विषय पर बात करें?" } }
+    };
+
+    const state = {
+      gender: "male", mood: "neutral", language: "en", themeMode: "auto",
+      visual: { bg: "#02040a", a1: "#818cf8", a2: "#38bdf8", nebula: [129, 140, 248], speed: 1.15 },
+      voiceOn: true, chatOpen: false, neuralTTS: false, isSending: false,
+      sessionId: "sess_" + Math.random().toString(36).slice(2, 10),
+      stream: null, loopTimer: null, currentAudio: null
+    };
+
+    function hexToRgb(hex) {
+      const h = hex.replace("#", "");
+      return [parseInt(h.slice(0, 2), 16) || 129, parseInt(h.slice(2, 4), 16) || 140, parseInt(h.slice(4, 6), 16) || 248];
+    }
+
+    function applyVisualTheme(bg, a1, a2, speed) {
+      const rgb = hexToRgb(a1);
+      state.visual = { bg, a1, a2, nebula: rgb, speed: Number(speed) || 1.2 };
+      const root = document.documentElement;
+      root.style.setProperty("--bg-b", bg);
+      root.style.setProperty("--accent", a1);
+      root.style.setProperty("--accent-2", a2);
+      root.style.setProperty("--glow", `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.44)`);
+      document.getElementById("accentPicker").value = a1;
+      document.getElementById("bgPicker").value = bg;
+    }
+
+    /* ===== FULL-SCREEN 3D UNIVERSE ===== */
+    const canvas = document.getElementById("universeCanvas");
+    const ctx = canvas.getContext("2d");
+    const stars = Array.from({ length: 220 }, () => ({ x: (Math.random() - 0.5) * 1400, y: (Math.random() - 0.5) * 1400, z: Math.random() * 1200 + 80, r: Math.random() * 1.6 + 0.4 }));
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener("resize", resize); resize();
+    let angle = 0;
+    function drawUniverse() {
+      const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2, v = state.visual;
+      angle += 0.0008 * v.speed;
+      ctx.fillStyle = v.bg; ctx.fillRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(cx + Math.cos(angle * 2) * 80, cy * 0.5, 20, cx, cy, Math.max(w, h) * 0.65);
+      g.addColorStop(0, `rgba(${v.nebula[0]}, ${v.nebula[1]}, ${v.nebula[2]}, 0.26)`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      const cA = Math.cos(angle * 0.3), sA = Math.sin(angle * 0.3);
+      for (const s of stars) {
+        s.z -= v.speed;
+        if (s.z <= 20) { s.x = (Math.random() - 0.5) * 1400; s.y = (Math.random() - 0.5) * 1400; s.z = 1200; }
+        const k = 420 / s.z, px = cx + (s.x * cA - s.y * sA) * k, py = cy + (s.x * sA + s.y * cA) * k;
+        if (px >= 0 && px <= w && py >= 0 && py <= h) {
+          ctx.fillStyle = `rgba(226, 232, 240, ${Math.min(0.95, (1 - s.z / 1200) * 1.2).toFixed(2)})`;
+          ctx.beginPath(); ctx.arc(px, py, Math.max(0.5, s.r * k * 0.7), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      requestAnimationFrame(drawUniverse);
+    }
+    drawUniverse();
+
+    /* ===== DRAGGABLE USER CAMERA PIP (Touch + Mouse anywhere on screen) ===== */
+    const pipCam = document.getElementById("pipCam");
+    let dragActive = false, offsetX = 0, offsetY = 0;
+
+    pipCam.addEventListener("pointerdown", e => {
+      dragActive = true;
+      const rect = pipCam.getBoundingClientRect();
+      offsetX = e.clientX - rect.left;
+      offsetY = e.clientY - rect.top;
+      pipCam.setPointerCapture(e.pointerId);
+    });
+
+    pipCam.addEventListener("pointermove", e => {
+      if (!dragActive) return;
+      const maxX = window.innerWidth - pipCam.offsetWidth - 8;
+      const maxY = window.innerHeight - pipCam.offsetHeight - 8;
+      const nx = Math.max(8, Math.min(maxX, e.clientX - offsetX));
+      const ny = Math.max(8, Math.min(maxY, e.clientY - offsetY));
+      pipCam.style.left = nx + "px";
+      pipCam.style.top = ny + "px";
+      pipCam.style.right = "auto";
+    });
+
+    pipCam.addEventListener("pointerup", () => { dragActive = false; });
+
+    /* ===== CHAT HIDE / SHOW ===== */
+    const chatOverlay = document.getElementById("chatOverlay");
+    const liveCaption = document.getElementById("liveCaption");
+    const chatToggleBtn = document.getElementById("chatToggleBtn");
+
+    function setChatVisible(open) {
+      state.chatOpen = open;
+      chatOverlay.classList.toggle("hidden", !open);
+      liveCaption.classList.toggle("hidden", open);
+      chatToggleBtn.classList.toggle("active", open);
+      chatToggleBtn.textContent = open ? "Hide Chat" : "Chat";
+    }
+    chatToggleBtn.onclick = () => setChatVisible(!state.chatOpen);
+
+    /* ===== STEP FLOW ===== */
+    const themePopover = document.getElementById("themePopover");
+    const sheetBackdrop = document.getElementById("sheetBackdrop");
+    const humanWrap = document.getElementById("humanWrap");
+    const waveBar = document.getElementById("waveBar");
+
+    function setSheet(open) { themePopover.classList.toggle("open", open); sheetBackdrop.classList.toggle("open", open); }
+    function goStep(n) { [1, 2, 3].forEach(i => document.getElementById("step" + i).classList.toggle("active", i === n)); setSheet(false); }
+
+    function selectCharacter(g) {
+      state.gender = g;
+      const name = g === "male" ? "Aarav" : "Aura";
+      document.getElementById("moodQuestion").textContent = `How are you feeling before calling ${name}?`;
+      document.getElementById("liveCharImg").src = g === "male" ? "/static/male_companion.png" : "/static/female_companion.png";
+      goStep(2);
+    }
+
+    function applyMood(m) {
+      state.mood = MOODS[m] ? m : "neutral";
+      const cfg = MOODS[state.mood];
+      if (state.themeMode === "auto") applyVisualTheme(cfg.bg, cfg.a1, cfg.a2, cfg.speed);
+      const name = state.gender === "male" ? "Aarav" : "Aura";
+      document.getElementById("presenceLabel").textContent = `${name} · ${cfg.label}`;
+    }
+
+    function selectMood(m) {
+      applyMood(m);
+      document.getElementById("messages").innerHTML = "";
+      const greeting = MOODS[state.mood].open[state.language] || MOODS[state.mood].open.en;
+      addBubble("ai", greeting);
+      liveCaption.textContent = greeting;
+      loadSuggestions();
+      setChatVisible(false); // Start in pure WhatsApp Video-Call mode!
+      goStep(3);
+      speakVoice(greeting);
+    }
+
+    /* ===== J.A.R.V.I.S. NEURAL VOICE ===== */
+    function stopSpeaking() {
+      if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      humanWrap.classList.remove("speaking");
+      waveBar.classList.remove("active");
+    }
+
+    async function speakVoice(text) {
+      if (!state.voiceOn) return;
+      stopSpeaking();
+      if (state.neuralTTS) {
+        try {
+          const res = await fetch("/api/tts", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text, gender: state.gender, language: state.language, emotion: state.mood })
+          });
+          if (res.ok) {
+            const url = URL.createObjectURL(await res.blob());
+            const audio = new Audio(url);
+            state.currentAudio = audio;
+            audio.onplay = () => { humanWrap.classList.add("speaking"); waveBar.classList.add("active"); };
+            audio.onended = () => { humanWrap.classList.remove("speaking"); waveBar.classList.remove("active"); URL.revokeObjectURL(url); };
+            await audio.play();
+            return;
+          }
+        } catch {}
+      }
+      if ("speechSynthesis" in window) {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = state.language === "hi" ? "hi-IN" : "en-GB";
+        u.onstart = () => { humanWrap.classList.add("speaking"); waveBar.classList.add("active"); };
+        u.onend = () => { humanWrap.classList.remove("speaking"); waveBar.classList.remove("active"); };
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    /* ===== CHAT, MIC & CAMERA ===== */
+    const messagesEl = document.getElementById("messages");
+    const quickPillsEl = document.getElementById("quickPills");
+    const chatInput = document.getElementById("chatInput");
+
+    function addBubble(role, text) {
+      const d = document.createElement("div");
+      d.className = "bubble " + role;
+      d.textContent = text;
+      messagesEl.appendChild(d);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function renderPills(items) {
+      quickPillsEl.innerHTML = "";
+      (items || []).slice(0, 3).forEach(txt => {
+        const b = document.createElement("button");
+        b.className = "quick-pill"; b.textContent = txt;
+        b.onclick = () => sendChat(txt);
+        quickPillsEl.appendChild(b);
+      });
+    }
+
+    async function loadSuggestions() {
+      try {
+        const res = await fetch(`/api/suggestions?language=${state.language}&emotion=${state.mood}`);
+        if (res.ok) renderPills((await res.json()).suggestions);
+      } catch {}
+    }
+
+    async function sendChat(text) {
+      const clean = (text || "").trim();
+      if (!clean || state.isSending) return;
+      state.isSending = true;
+      addBubble("user", clean);
+      chatInput.value = "";
+      liveCaption.textContent = "...";
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: clean, session_id: state.sessionId, gender: state.gender, emotion: state.mood, language: state.language })
+        });
+        const data = await res.json();
+        addBubble("ai", data.reply);
+        liveCaption.textContent = data.reply;
+        renderPills(data.suggestions);
+        speakVoice(data.reply);
+      } catch {
+        liveCaption.textContent = "Connection issue — check server.";
+      } finally {
+        state.isSending = false;
+      }
+    }
+
+    const video = document.getElementById("webcam");
+    const captureCanvas = document.getElementById("captureCanvas");
+    const cameraBtn = document.getElementById("cameraBtn");
+
+    async function toggleCamera() {
+      if (state.stream) {
+        state.stream.getTracks().forEach(t => t.stop());
+        state.stream = null; clearInterval(state.loopTimer); video.srcObject = null;
+        pipCam.classList.remove("visible"); cameraBtn.classList.remove("active"); return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Camera requires https:// or localhost."); return;
+      }
+      try {
+        state.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        video.srcObject = state.stream; pipCam.classList.add("visible"); cameraBtn.classList.add("active");
+        state.loopTimer = setInterval(async () => {
+          if (!state.stream || video.readyState < 2) return;
+          captureCanvas.getContext("2d").drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+          try {
+            const res = await fetch("/api/analyze", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ image: captureCanvas.toDataURL("image/jpeg", 0.7), session_id: state.sessionId })
+            });
+            if (res.ok) {
+              const d = await res.json();
+              if (d.face_detected && d.emotion && MOODS[d.emotion] && d.emotion !== state.mood) { applyMood(d.emotion); loadSuggestions(); }
+            }
+          } catch {}
+        }, 1200);
+      } catch (err) { alert("Camera unavailable: " + err.message); }
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById("micBtn");
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      micBtn.onclick = () => {
+        rec.lang = state.language === "en" ? "en-IN" : "hi-IN";
+        micBtn.classList.add("mic-live");
+        micBtn.textContent = "Listening";
+        rec.start();
+      };
+      rec.onresult = e => sendChat(e.results[0][0].transcript);
+      rec.onend = () => { micBtn.classList.remove("mic-live"); micBtn.textContent = "Mic"; };
+    } else { micBtn.style.display = "none"; }
+
+    /* Wire Controls */
+    document.getElementById("pickFemale").onclick = () => selectCharacter("female");
+    document.getElementById("pickMale").onclick = () => selectCharacter("male");
+    document.querySelectorAll("[data-pick-mood]").forEach(el => { el.onclick = () => selectMood(el.dataset.pickMood); });
+    document.getElementById("backToStep1").onclick = () => goStep(1);
+    document.getElementById("openMenuBtn").onclick = () => setSheet(true);
+    document.getElementById("closeThemeBtn").onclick = () => setSheet(false);
+    sheetBackdrop.onclick = () => setSheet(false);
+    document.getElementById("switchMoodBtn").onclick = () => { stopSpeaking(); goStep(2); };
+    document.getElementById("switchCharBtn").onclick = () => { stopSpeaking(); goStep(1); };
+    cameraBtn.onclick = toggleCamera;
+    document.getElementById("voiceBtn").onclick = e => { state.voiceOn = !state.voiceOn; if (!state.voiceOn) stopSpeaking(); e.target.classList.toggle("active", state.voiceOn); };
+    document.getElementById("langSelect").onchange = e => { state.language = e.target.value; loadSuggestions(); };
+    document.getElementById("sendBtn").onclick = () => sendChat(chatInput.value);
+    chatInput.addEventListener("keydown", e => { if (e.key === "Enter") sendChat(chatInput.value); });
+
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.preset;
+        state.themeMode = key;
+        document.querySelectorAll("[data-preset]").forEach(b => b.classList.toggle("selected", b === btn));
+        if (key === "auto") { const c = MOODS[state.mood]; applyVisualTheme(c.bg, c.a1, c.a2, c.speed); }
+        else { const p = PRESETS[key]; applyVisualTheme(p.bg, p.a1, p.a2, p.speed); }
+      };
+    });
+    document.getElementById("accentPicker").oninput = e => { state.themeMode = "custom"; applyVisualTheme(state.visual.bg, e.target.value, e.target.value, state.visual.speed); };
+    document.getElementById("bgPicker").oninput = e => { state.themeMode = "custom"; applyVisualTheme(e.target.value, state.visual.a1, state.visual.a2, state.visual.speed); };
+
+    fetch("/api/health").then(r => r.json()).then(d => { state.neuralTTS = Boolean(d.neural_tts_enabled); }).catch(() => {});
+  </script>
+</body>
+</html>

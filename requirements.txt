@@ -1,0 +1,7 @@
+fastapi[standard]
+uvicorn
+opencv-python-headless
+numpy
+python-dotenv
+google-genai
+edge-tts
